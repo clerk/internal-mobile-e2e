@@ -983,6 +983,39 @@ describe('changing settings in a test', () => {
       assert.deepEqual(shownLeaf(w, SHOWS), []);
     });
 
+    it('reads the environment again when a read drops on the network', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.dropEnvironmentReads = 2;
+      const made = await driving.useMinimumAppVersion(MINIMUM, null);
+      assert.deepEqual(made.shown, [`${SHOWS}[0].minimum_version`, `${SHOWS}[0].update_url`]);
+      await driving.restore();
+      assert.equal(pendingOf(w), null);
+    });
+
+    it('names the Frontend API when its environment never answers', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.dropEnvironmentReads = 100;
+      const slept = w.slept.length;
+      await assert.rejects(driving.useMinimumAppVersion(MINIMUM, null), (error: VerifyFailure) => {
+        assert.ok(error instanceof VerifyFailure);
+        assert.equal(error.code, 'NOT_READY');
+        assert.match(error.message, /Frontend API of app_\S+ .* did not answer GET \/v1\/environment after 3 tries: fetch failed \(ECONNRESET\)/);
+        return true;
+      });
+      assert.equal(w.clerk.state.dropEnvironmentReads, 97, 'it stops after three tries');
+      assert.deepEqual(w.slept.slice(slept), [500, 500]);
+    });
+
+    it('reads the environment again when its body drops partway', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.dropEnvironmentBodies = 2;
+      const made = await driving.useMinimumAppVersion(MINIMUM, null);
+      assert.deepEqual(made.shown, [`${SHOWS}[0].minimum_version`, `${SHOWS}[0].update_url`]);
+    });
+
     it('names the flag when Clerk refuses a minimum because the flag is off, and still restores', async () => {
       const w = world();
       const driving = await driven(w);
