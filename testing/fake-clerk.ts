@@ -99,6 +99,7 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     scopes: PLATFORM_SCOPES as readonly string[] | undefined,
     ignoreConfigKey: null as string | null,
     minimumShownAfterReads: 0,
+    dropEnvironmentReads: 0,
     refusals: [] as FakeRefusal[],
     alsoMoves: {} as Record<string, Json>,
     dropFromAfter: null as string | null,
@@ -281,6 +282,10 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     }
     const application = applications.find((candidate) => `${Buffer.from(candidate.pk.slice('pk_test_'.length), 'base64url').toString().replace(/\$$/, '')}` === url.host);
     if (application === undefined || application.deleted) return error(404, 'resource_not_found');
+    if (state.dropEnvironmentReads > 0) {
+      state.dropEnvironmentReads -= 1;
+      throw new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+    }
     if (lagging !== null && lagging.application === application && (lagging.reads -= 1) < 0) {
       application.environment[lagging.leaf] = lagging.value;
       lagging = null;
