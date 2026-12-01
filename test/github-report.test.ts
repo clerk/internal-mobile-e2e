@@ -99,7 +99,7 @@ describe('reportToGitHub', () => {
   const TOKEN = 'unit-test-github-token-value';
   const VARIABLES = ['GITHUB_ACTIONS', 'GITHUB_REPOSITORY', 'GITHUB_RUN_ID', 'GITHUB_EVENT_NAME', 'GITHUB_EVENT_PATH', 'GITHUB_WORKFLOW', 'GITHUB_JOB', 'GITHUB_SHA', 'GITHUB_REF', 'GITHUB_API_URL', 'GITHUB_STEP_SUMMARY', 'GITHUB_WORKSPACE', 'GITHUB_TOKEN', 'GH_TOKEN'];
   const saved = new Map<string, string | undefined>();
-  const comments: { id: number; body: string }[] = [];
+  const comments: { id: number; body: string; user?: { login: string; type: string } }[] = [];
   let requests: string[] = [];
   let refuses = false;
   let server: Server;
@@ -119,9 +119,13 @@ describe('reportToGitHub', () => {
           response.writeHead(403, { 'content-type': 'application/json' });
           return response.end('{"message":"Resource not accessible by integration"}');
         }
+        if (request.method === 'GET' && request.url === '/user') {
+          response.writeHead(403, { 'content-type': 'application/json' });
+          return response.end('{"message":"Resource not accessible by integration"}');
+        }
         if (request.method === 'GET') return send(comments);
         if (request.method === 'POST') {
-          comments.push({ id: comments.length + 1, body: (JSON.parse(body) as { body: string }).body });
+          comments.push({ id: comments.length + 1, body: (JSON.parse(body) as { body: string }).body, user: { login: 'github-actions[bot]', type: 'Bot' } });
           return send({ ...comments.at(-1), html_url: `https://github.example/pull/7#issuecomment-${comments.length}` });
         }
         const id = Number(request.url?.split('/').at(-1));
@@ -175,7 +179,7 @@ describe('reportToGitHub', () => {
     onActions('issue_comment');
     const first = await reportToGitHub({ record: record(), failure: null, packageDir: scratch });
     assert.deepEqual(first, ['https://github.example/pull/7#issuecomment-1']);
-    assert.deepEqual(requests, [`GET /repos/clerk/unit/issues/7/comments Bearer ${TOKEN}`, `POST /repos/clerk/unit/issues/7/comments Bearer ${TOKEN}`]);
+    assert.deepEqual(requests, [`GET /user Bearer ${TOKEN}`, `GET /repos/clerk/unit/issues/7/comments Bearer ${TOKEN}`, `POST /repos/clerk/unit/issues/7/comments Bearer ${TOKEN}`]);
     const body = comments[0]!.body;
     assert.equal(body.split('\n')[0], '<!-- e2e-github project=verify-unit workflow=PR%20CI job=e2e-tests key=ios -->');
     assert.match(body, /^### .* e2e ios: .*2 passed/m);
@@ -186,7 +190,7 @@ describe('reportToGitHub', () => {
 
     requests = [];
     await reportToGitHub({ record: record(), failure: null, packageDir: scratch });
-    assert.deepEqual(requests.map((line) => line.split(' ').slice(0, 2).join(' ')), ['GET /repos/clerk/unit/issues/7/comments', 'PATCH /repos/clerk/unit/issues/comments/1']);
+    assert.deepEqual(requests.map((line) => line.split(' ').slice(0, 2).join(' ')), ['GET /user', 'GET /repos/clerk/unit/issues/7/comments', 'PATCH /repos/clerk/unit/issues/comments/1']);
     assert.equal(comments.length, 1);
   });
 

@@ -40,15 +40,15 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@e2e-dev/github": "0.4.0",
-    "@e2e-dev/mobile": "0.10.0",
-    "ai": "7.0.128",
-    "e2e": "0.23.0",
-    "agent-device": "0.21.22"
+    "@e2e-dev/github": "0.4.7",
+    "@e2e-dev/mobile": "0.13.0",
+    "agent-device": "0.21.46",
+    "ai": "7.0.187",
+    "e2e": "0.26.0"
   },
   "devDependencies": {
-    "@types/node": "24.19.1",
-    "typescript": "7.0.2",
-    "tsdown": "0.23.1"
+    "@types/node": "24.19.4",
+    "tsdown": "0.23.7",
+    "typescript": "7.0.2"
   }
 }

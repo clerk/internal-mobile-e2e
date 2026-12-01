@@ -47,9 +47,11 @@ export async function reportToGitHub({ record, failure, packageDir }: GitHubRepo
       exitCode: report.run.exitCode,
       projectRoot: packageDir,
       reportPath: record.e2eReport,
+      outputDir: dirname(record.e2eReport),
       artifactsRoot: join(dirname(record.e2eReport), 'results'),
       aiTracePath: undefined,
       traces: new Map(),
+      redact,
     };
     const rows = await github({ key: record.platform }).onRunFinished!(run, AbortSignal.timeout(POST_TIMEOUT_MS));
     return (rows ?? []).map((row) => row.text);
