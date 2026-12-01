@@ -265,24 +265,24 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
   const describe = (app: Held, state: ApplicationState): HeldApplication => ({ id: app.record.application, name: app.entry.name, standing: standingOf(state), keys: () => keysOf(app) });
   const otherDrivers = (state: ApplicationState): readonly ProcessRef[] => state.drivers.filter((driver) => driver.pid !== self.pid && deps.isRunning(driver));
 
-  async function reachEnvironment(app: Held): Promise<Response> {
+  async function readEnvironment(app: Held): Promise<{ readonly response: Response; readonly text: string }> {
     for (let attempt = 1; ; attempt += 1) {
       try {
-        return await request(`https://${frontendApiHost(app.record.publishableKey)}/v1/environment`, { signal: AbortSignal.timeout(15_000) });
+        const response = await request(`https://${frontendApiHost(app.record.publishableKey)}/v1/environment`, { signal: AbortSignal.timeout(15_000) });
+        return { response, text: await response.text() };
       } catch (error) {
         if (attempt < ENVIRONMENT_ATTEMPTS) {
           await sleep(500);
           continue;
         }
         const cause = (error as { cause?: { code?: string } }).cause?.code;
-        throw new VerifyFailure('NOT_READY', `the Frontend API of ${app.record.application} (${app.entry.name}) did not answer GET /v1/environment: ${(error as Error).message}${cause === undefined ? '' : ` (${cause})`}`, 'rerun; a cloud environment needs *.clerk.accounts.dev in its allowed domains');
+        throw new VerifyFailure('NOT_READY', `the Frontend API of ${app.record.application} (${app.entry.name}) did not answer GET /v1/environment after ${ENVIRONMENT_ATTEMPTS} tries: ${(error as Error).message}${cause === undefined ? '' : ` (${cause})`}`, 'rerun; a cloud environment needs *.clerk.accounts.dev in its allowed domains');
       }
     }
   }
 
   async function environment(app: Held): Promise<{ readonly status: number; readonly json: Json; readonly at: number }> {
-    const response = await reachEnvironment(app);
-    const text = await response.text();
+    const { response, text } = await readEnvironment(app);
     const date = Date.parse(response.headers.get('date') ?? '');
     let json: Json = null;
     try {

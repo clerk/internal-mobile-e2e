@@ -100,6 +100,7 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     ignoreConfigKey: null as string | null,
     minimumShownAfterReads: 0,
     dropEnvironmentReads: 0,
+    dropEnvironmentBodies: 0,
     refusals: [] as FakeRefusal[],
     alsoMoves: {} as Record<string, Json>,
     dropFromAfter: null as string | null,
@@ -285,6 +286,10 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     if (state.dropEnvironmentReads > 0) {
       state.dropEnvironmentReads -= 1;
       throw new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+    }
+    if (state.dropEnvironmentBodies > 0) {
+      state.dropEnvironmentBodies -= 1;
+      return new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('terminated')) }), { status: 200 });
     }
     if (lagging !== null && lagging.application === application && (lagging.reads -= 1) < 0) {
       application.environment[lagging.leaf] = lagging.value;
