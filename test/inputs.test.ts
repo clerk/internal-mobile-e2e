@@ -49,7 +49,7 @@ describe('the device and app a run is told to use', () => {
   });
 
   it('takes an id only when the engine that drives the device reads it as that id, as the command that types on the device does', async () => {
-    const pool = (await import(pathToFileURL(join(packageDir, 'node_modules', '@e2e-dev', 'mobile', 'dist', 'pool.js')).href)) as { deviceSelection(platform: string, binding: { device: string }): Record<string, string> };
+    const pool = (await import(pathToFileURL(join(packageDir, 'node_modules', '@e2e-dev', 'mobile', 'dist', 'bindings.js')).href)) as { deviceSelection(platform: string, binding: { device: string }): Record<string, string> };
     const typingSelects = (platform: 'ios' | 'android', id: string): Record<string, string> => {
       const [, , flag, value] = agentDevice({ kind: 'local', id }, platform).selector;
       return { platform, [flag!.replace(/^--/, '')]: value! };
