@@ -10,6 +10,10 @@ interface Frame {
   readonly height: number;
 }
 
+// agent-device role names, the ones its snapshot prints in brackets.
+export const FOCUSED_FIELD = 'role=text-field focused';
+export const SHOWN_TEXTS = 'role=text';
+
 export interface FieldNode {
   inputValue(): Promise<string>;
   boundingBox(): Promise<Frame | null>;
