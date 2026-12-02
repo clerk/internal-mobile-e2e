@@ -40,3 +40,10 @@ it('executes the built remote recipe beside the session agent', () => {
   });
   assert.deepEqual(JSON.parse(output), ['app.txt', 'extra.txt', 'Sources']);
 });
+
+it('pins the agent-device that @e2e-dev/mobile pins, so the CLI and the engine never start daemons the other refuses', () => {
+  const ours = (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['agent-device'];
+  const mobile = (JSON.parse(readFileSync(join(root, 'node_modules/@e2e-dev/mobile/package.json'), 'utf8')) as { dependencies: Record<string, string> }).dependencies['agent-device'];
+  assert.equal(ours, mobile);
+  assert.equal(existsSync(join(root, 'node_modules/@e2e-dev/mobile/node_modules/agent-device')), false, 'one agent-device is installed');
+});
