@@ -42,7 +42,7 @@
   "dependencies": {
     "@e2e-dev/github": "0.4.7",
     "@e2e-dev/mobile": "0.13.0",
-    "agent-device": "0.21.46",
+    "agent-device": "0.21.44",
     "ai": "7.0.187",
     "e2e": "0.26.0"
   },
