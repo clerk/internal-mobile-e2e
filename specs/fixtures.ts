@@ -8,7 +8,7 @@ import { aboutToLaunch, callSiteOf, restoreSettings, testUsers, useMinimumAppVer
 import { ASSERTION_TIMEOUT_MS } from './support/config.ts';
 import { agentDevice, deviceCommand } from './support/device.ts';
 import { EVIDENCE_PACE, evidenceBlock, tapMarker } from './support/evidence.ts';
-import { fillField } from './support/fill.ts';
+import { FOCUSED_FIELD, SHOWN_TEXTS, fillField } from './support/fill.ts';
 import { readClerk, readEvidenceMarks, readRun, readTarget, type Target, type TestApp } from './support/inputs.ts';
 import { appLauncher } from './support/launch.ts';
 import { redact } from './support/secret.ts';
@@ -152,7 +152,7 @@ export function createTest(testApp: TestApp) {
           await fillField(
             { tap: (options) => markTap(field, () => field.tap(options)), all: () => field.all() },
             typeof text === 'string' ? text : text.use('device-input', (value) => value),
-            { platform, focused: device.locator('role=textbox focused'), texts: device.locator('role=text'), type: (command) => typeOnDevice(target, command) },
+            { platform, focused: device.locator(FOCUSED_FIELD), texts: device.locator(SHOWN_TEXTS), type: (command) => typeOnDevice(target, command) },
             { tapTimeoutMs: ASSERTION_TIMEOUT_MS, reads: CONFIRM_READS, now: Date.now, wait: () => sleep(POLL_MS) },
             runnerBusy(),
           );

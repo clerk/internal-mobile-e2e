@@ -2,7 +2,7 @@ import '../testing/git-env.ts';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { busyWaits } from '../specs/support/busy-runner.ts';
-import { fillField, type FillDevice, type NamedField } from '../specs/support/fill.ts';
+import { FOCUSED_FIELD, SHOWN_TEXTS, fillField, type FillDevice, type NamedField } from '../specs/support/fill.ts';
 import type { Platform } from '../specs/support/types.ts';
 
 const BUSY = 'ENGINE_FAILURE: perform tap failed: the iOS automation runner is still finishing a command that overran its watchdog (session e2e-ios-0 on iPhone 17 Pro)';
@@ -180,5 +180,25 @@ describe('one host.fill', () => {
       await unreadable.fill(CODE, 6);
       assert.deepEqual(unreadable.calls.filter((call) => !call.startsWith('read')), ['tap', `type ${CODE}`]);
     });
+  });
+});
+
+describe('the selectors the fixture reads the device with', () => {
+  const android = [
+    { index: 0, ref: 'e1', type: 'android.widget.EditText', label: 'Email', focused: true, editable: true, hittable: true, enabled: true },
+    { index: 1, ref: 'e2', type: 'android.widget.TextView', label: 'Sign in', hittable: false, enabled: true },
+    { index: 2, ref: 'e3', type: 'android.widget.EditText', label: 'Password', focused: false, editable: true, hittable: true, enabled: true },
+  ];
+  const matched = async (selector: string): Promise<readonly unknown[]> => {
+    const { listSelectorChainMatches, parseSelectorChain } = await import('agent-device/selectors');
+    return (listSelectorChainMatches(android as never, parseSelectorChain(selector), { platform: 'android' })?.matchedNodes ?? []).map((node: { label?: string }) => node.label);
+  };
+
+  it('finds the one focused text field, in the role names of the agent-device the engine matches with', async () => {
+    assert.deepEqual(await matched(FOCUSED_FIELD), ['Email']);
+  });
+
+  it('finds the texts on screen', async () => {
+    assert.deepEqual(await matched(SHOWN_TEXTS), ['Sign in']);
   });
 });
