@@ -1002,8 +1002,8 @@ describe('changing settings in a test', () => {
       assert.equal(w.clerk.state.environmentAnswers.reads, 0);
       const rereads = w.lines.filter((line) => line.includes('GET /v1/environment'));
       assert.equal(rereads.length, 1, 'one line for the one read again');
-      const [reread] = rereads;
-      assert.ok(reread?.includes(w.clerk.live()[0]!.id), reread);
+      const [reread = ''] = rereads;
+      assert.ok(reread.includes(w.clerk.live()[0]!.id), reread);
       assert.ok(reread.includes('answered 409'), reread);
       assert.ok(reread.includes(ENVIRONMENT_RAY), reread);
       assert.ok(reread.includes('conflict'), reread);

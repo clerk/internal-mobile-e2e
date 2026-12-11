@@ -68,6 +68,13 @@ export interface ThrowawayDeps {
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
+  readonly progress?: (line: string) => void;
+}
+
+function rereadLine(application: string, response: Response, text: string): string {
+  const header = (name: string): string => response.headers.get(name) ?? 'none';
+  const body = text.replace(/\s+/g, ' ').trim().slice(0, 200);
+  return `instance ${application}  answered ${response.status} to GET /v1/environment (cf-ray ${header('cf-ray')}, server ${header('server')}): ${body}; reading it again`;
 }
 
 export type Standing = { readonly kind: 'unknown' } | { readonly kind: 'standard' } | { readonly kind: 'changed'; readonly leaves: readonly string[] };
@@ -271,6 +278,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
         const response = await request(`https://${frontendApiHost(app.record.publishableKey)}/v1/environment`, { signal: AbortSignal.timeout(15_000) });
         const text = await response.text();
         if (response.status === 200 || response.status === 404 || attempt === ENVIRONMENT_ATTEMPTS) return { response, text };
+        deps.progress?.(rereadLine(app.record.application, response, text));
         await sleep(500);
       } catch (error) {
         if (attempt < ENVIRONMENT_ATTEMPTS) {
