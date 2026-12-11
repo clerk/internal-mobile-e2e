@@ -581,7 +581,7 @@ describe('one throwaway application', () => {
     const w = world();
     await w.instances.ensure(quiet);
     const broken = (async (input: string | URL, init?: RequestInit) => (String(input).includes('.clerk.accounts.dev') ? new Response('bad gateway', { status: 502 }) : w.clerk.fetch(input, init))) as typeof fetch;
-    await assert.rejects(w.open(1000, broken).ensure(quiet), /answered 502/);
+    await assert.rejects(w.open(1000, broken).ensure(quiet), (error: Error) => error.message.includes('answered 502 (cf-ray none, server none): bad gateway'));
     assert.equal(w.clerk.live().length, 1);
   });
 
@@ -993,38 +993,23 @@ describe('changing settings in a test', () => {
       assert.equal(pendingOf(w), null);
     });
 
-    it('reads the environment again when the Frontend API answers 409 once', async () => {
+    it('fails on a 409 from the Frontend API without reading again, and names what answered', async () => {
       const w = world();
       const driving = await driven(w);
       w.clerk.state.environmentAnswers = { status: 409, reads: 1 };
-      const made = await driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null);
-      assert.deepEqual(made, { changed: [{ leaf: REQUIRED, from: false, to: true }], shown: [SHOWS_REQUIRED] });
-      assert.equal(w.clerk.state.environmentAnswers.reads, 0);
-      const rereads = w.lines.filter((line) => line.includes('GET /v1/environment'));
-      assert.equal(rereads.length, 1, 'one line for the one read again');
-      const [reread = ''] = rereads;
-      assert.ok(reread.includes(w.clerk.live()[0]!.id), reread);
-      assert.ok(reread.includes('answered 409'), reread);
-      assert.ok(reread.includes(ENVIRONMENT_RAY), reread);
-      assert.ok(reread.includes('conflict'), reread);
-      await driving.restore();
-      assert.equal(pendingOf(w), null);
-    });
-
-    it('names the status when the Frontend API keeps answering 409', async () => {
-      const w = world();
-      const driving = await driven(w);
-      w.clerk.state.environmentAnswers = { status: 409, reads: 100 };
+      const reads = w.clerk.requests.length;
       const slept = w.slept.length;
       await assert.rejects(driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null), (error: VerifyFailure) => {
         assert.ok(error instanceof VerifyFailure);
         assert.equal(error.code, 'NOT_READY');
-        assert.match(error.message, /answered 409/);
+        assert.ok(error.message.includes('answered 409'), error.message);
+        assert.ok(error.message.includes(ENVIRONMENT_RAY), error.message);
+        assert.ok(error.message.includes('server cloudflare'), error.message);
+        assert.ok(error.message.includes('"code":"conflict"'), error.message);
         return true;
       });
-      assert.equal(w.clerk.state.environmentAnswers.reads, 97, 'it stops after three tries');
-      assert.deepEqual(w.slept.slice(slept), [500, 500]);
-      assert.equal(w.lines.filter((line) => line.includes('GET /v1/environment')).length, 2, 'one line per read again');
+      assert.equal(w.clerk.requests.slice(reads).filter((request) => request.url.endsWith('/v1/environment')).length, 1, 'one read, and no read again');
+      assert.deepEqual(w.slept.slice(slept), []);
     });
 
     it('names the Frontend API when its environment never answers', async () => {
