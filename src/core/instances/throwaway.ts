@@ -269,7 +269,9 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
     for (let attempt = 1; ; attempt += 1) {
       try {
         const response = await request(`https://${frontendApiHost(app.record.publishableKey)}/v1/environment`, { signal: AbortSignal.timeout(15_000) });
-        return { response, text: await response.text() };
+        const text = await response.text();
+        if (response.status === 200 || response.status === 404 || attempt === ENVIRONMENT_ATTEMPTS) return { response, text };
+        await sleep(500);
       } catch (error) {
         if (attempt < ENVIRONMENT_ATTEMPTS) {
           await sleep(500);
