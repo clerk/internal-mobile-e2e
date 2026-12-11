@@ -632,7 +632,7 @@ describe('a run that did not run in full', () => {
     const application = () => w.clerk.live()[0]!;
     await assert.rejects(
       runVerb(w.deps(), RUN_ALL),
-      (error: VerifyFailure) => error.code === 'NOT_READY' && error.message === `the instance's environment could not be read after the specs ended, so what they saw is unknown: the Frontend API of ${application().id} (${application().name}) answered 502`,
+      (error: VerifyFailure) => error.code === 'NOT_READY' && error.message === `the instance's environment could not be read after the specs ended, so what they saw is unknown: the Frontend API of ${application().id} (${application().name}) answered 502 (cf-ray none, server none)`,
     );
     const record = w.lastRecord();
     assert.deepEqual(statuses(record.results).slice(5), COMMITTED.map((path) => `failed ${path.split('/').at(-1)} (not run)`));

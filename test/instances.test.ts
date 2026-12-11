@@ -21,7 +21,7 @@ import { Secret, redact } from '../specs/support/secret.ts';
 import { down, settings, type Deps } from '../src/core/verbs.ts';
 import { newEntryId, openWorkspace, takeSlotLock } from '../src/core/workspace.ts';
 import { RETRYABLE, VerifyFailure, type DeviceBackend, type HostAdapter, type InstanceView, type Json, type LocalLease, type PublishableKey, type ScratchPath } from '../src/core/types.ts';
-import { OUTSIDE_BASE, PLATFORM_KEY, PLATFORM_SCOPES, SECRET_KEY_SCOPE, WORKSPACE, fakeClerk, type FakeClerkOptions } from '../testing/fake-clerk.ts';
+import { ENVIRONMENT_RAY, OUTSIDE_BASE, PLATFORM_KEY, PLATFORM_SCOPES, SECRET_KEY_SCOPE, WORKSPACE, fakeClerk, type FakeClerkOptions } from '../testing/fake-clerk.ts';
 
 const T0 = Date.parse('2026-10-05T12:00:00Z');
 const HOUR = 3_600_000;
@@ -581,7 +581,7 @@ describe('one throwaway application', () => {
     const w = world();
     await w.instances.ensure(quiet);
     const broken = (async (input: string | URL, init?: RequestInit) => (String(input).includes('.clerk.accounts.dev') ? new Response('bad gateway', { status: 502 }) : w.clerk.fetch(input, init))) as typeof fetch;
-    await assert.rejects(w.open(1000, broken).ensure(quiet), /answered 502/);
+    await assert.rejects(w.open(1000, broken).ensure(quiet), (error: Error) => error.message.includes('answered 502 (cf-ray none, server none): bad gateway'));
     assert.equal(w.clerk.live().length, 1);
   });
 
@@ -989,6 +989,46 @@ describe('changing settings in a test', () => {
       w.clerk.state.dropEnvironmentReads = 2;
       const made = await driving.useMinimumAppVersion(MINIMUM, null);
       assert.deepEqual(made.shown, [`${SHOWS}[0].minimum_version`, `${SHOWS}[0].update_url`]);
+      await driving.restore();
+      assert.equal(pendingOf(w), null);
+    });
+
+    it('fails on a 409 from the Frontend API without reading again, and names what answered', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.environmentAnswers = { status: 409, reads: 1 };
+      const reads = w.clerk.requests.length;
+      const slept = w.slept.length;
+      await assert.rejects(driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null), (error: VerifyFailure) => {
+        assert.ok(error instanceof VerifyFailure);
+        assert.equal(error.code, 'NOT_READY');
+        assert.ok(error.message.includes('answered 409'), error.message);
+        assert.ok(error.message.includes(ENVIRONMENT_RAY), error.message);
+        assert.ok(error.message.includes('server cloudflare'), error.message);
+        assert.ok(error.message.includes('"code":"conflict"'), error.message);
+        return true;
+      });
+      assert.equal(w.clerk.requests.slice(reads).filter((request) => request.url.endsWith('/v1/environment')).length, 1, 'one read, and no read again');
+      assert.deepEqual(w.slept.slice(slept), []);
+    });
+
+    it('fails on a 409 after a settings change without reading again until the deadline', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.environmentAnswers = { status: 409, reads: 1, after: 1 };
+      const reads = w.clerk.requests.length;
+      await assert.rejects(driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null), (error: VerifyFailure) => {
+        assert.ok(error instanceof VerifyFailure);
+        assert.equal(error.code, 'NOT_READY');
+        assert.ok(error.message.includes('answered 409'), error.message);
+        assert.ok(error.message.includes(ENVIRONMENT_RAY), error.message);
+        return true;
+      });
+      const made = w.clerk.requests.slice(reads);
+      const environmentReads = made.flatMap((request, index) => (request.url.endsWith('/v1/environment') ? [index] : []));
+      const changed = made.findIndex((request) => request.method === 'PATCH');
+      assert.equal(environmentReads.length, 2, 'one read before the change and one after, and no read again');
+      assert.ok(changed !== -1 && environmentReads[0]! < changed && changed < environmentReads[1]!, 'the 409 answered the read after the change');
       await driving.restore();
       assert.equal(pendingOf(w), null);
     });
