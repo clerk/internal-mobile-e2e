@@ -68,13 +68,19 @@ export interface ThrowawayDeps {
   readonly fetch?: typeof fetch;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
-  readonly progress?: (line: string) => void;
 }
 
-function rereadLine(application: string, response: Response, text: string): string {
-  const header = (name: string): string => response.headers.get(name) ?? 'none';
-  const body = text.replace(/\s+/g, ' ').trim().slice(0, 200);
-  return `instance ${application}  answered ${response.status} to GET /v1/environment (cf-ray ${header('cf-ray')}, server ${header('server')}): ${body}; reading it again`;
+interface Environment {
+  readonly status: number;
+  readonly json: Json;
+  readonly at: number;
+  readonly ray: string;
+  readonly server: string;
+  readonly body: string;
+}
+
+function statusLine(live: Environment, after = ''): string {
+  return `answered ${live.status}${after} (cf-ray ${live.ray}, server ${live.server})${live.body === '' ? '' : `: ${live.body}`}`;
 }
 
 export type Standing = { readonly kind: 'unknown' } | { readonly kind: 'standard' } | { readonly kind: 'changed'; readonly leaves: readonly string[] };
@@ -276,10 +282,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
     for (let attempt = 1; ; attempt += 1) {
       try {
         const response = await request(`https://${frontendApiHost(app.record.publishableKey)}/v1/environment`, { signal: AbortSignal.timeout(15_000) });
-        const text = await response.text();
-        if (response.status === 200 || response.status === 404 || attempt === ENVIRONMENT_ATTEMPTS) return { response, text };
-        deps.progress?.(rereadLine(app.record.application, response, text));
-        await sleep(500);
+        return { response, text: await response.text() };
       } catch (error) {
         if (attempt < ENVIRONMENT_ATTEMPTS) {
           await sleep(500);
@@ -291,7 +294,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
     }
   }
 
-  async function environment(app: Held): Promise<{ readonly status: number; readonly json: Json; readonly at: number }> {
+  async function environment(app: Held): Promise<Environment> {
     const { response, text } = await readEnvironment(app);
     const date = Date.parse(response.headers.get('date') ?? '');
     let json: Json = null;
@@ -300,7 +303,14 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
     } catch {
       json = null;
     }
-    return { status: response.status, json, at: Number.isNaN(date) ? now() : date };
+    return {
+      status: response.status,
+      json,
+      at: Number.isNaN(date) ? now() : date,
+      ray: response.headers.get('cf-ray') ?? 'none',
+      server: response.headers.get('server') ?? 'none',
+      body: text.replace(/\s+/g, ' ').trim().slice(0, 120),
+    };
   }
 
   async function listing(open: OpenWorkspace): Promise<Listing> {
@@ -309,15 +319,15 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
     return open.opened;
   }
 
-  const unanswered = (app: Held, status: number): VerifyFailure =>
-    new VerifyFailure('NOT_READY', `the Frontend API of ${app.record.application} (${app.entry.name}) answered ${status}`, 'rerun; a cloud environment needs *.clerk.accounts.dev in its allowed domains');
+  const unanswered = (app: Held, live: Environment): VerifyFailure =>
+    new VerifyFailure('NOT_READY', `the Frontend API of ${app.record.application} (${app.entry.name}) ${statusLine(live)}`, 'rerun; a cloud environment needs *.clerk.accounts.dev in its allowed domains');
 
   const standardRefused = (said: string): VerifyFailure =>
     new VerifyFailure('INSTANCE_MISCONFIGURED', `Clerk's Platform API refused the standard settings in ${STANDARD_FILE}: ${said}`, 'the standard file needs a change of its own; the spec is not at fault');
 
-  function notShown(app: Held, status: number, compared: EnvironmentComparison | null): VerifyFailure {
+  function notShown(app: Held, live: Environment, compared: EnvironmentComparison | null): VerifyFailure {
     const id = app.record.application;
-    if (compared === null) return new VerifyFailure('NOT_READY', `the Frontend API of ${id} (${app.entry.name}) answered ${status} after its settings were changed`, 'rerun; a cloud environment needs *.clerk.accounts.dev in its allowed domains');
+    if (compared === null) return new VerifyFailure('NOT_READY', `the Frontend API of ${id} (${app.entry.name}) ${statusLine(live, ' after its settings were changed')}`, 'rerun; a cloud environment needs *.clerk.accounts.dev in its allowed domains');
     return new VerifyFailure(
       'INSTANCE_MISCONFIGURED',
       `${id} (${app.entry.name}) does not match ${STANDARD_FILE} after it was configured: ${compared.differing.slice(0, 5).map((d) => describeDifference(d)).join('; ')}`,
@@ -356,7 +366,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
         writeState(workspace, name, { known: true, baseKey: BASE_KEY, pending: null, drivers: before.drivers });
         return { compared: compared.compared, answeredMs: answered - started, visibleMs: now() - answered };
       }
-      if (now() >= until) throw notShown(app, live.status, compared);
+      if (now() >= until) throw notShown(app, live, compared);
       await sleep(500);
     }
   }
@@ -365,7 +375,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
 
   async function shownLeaves(app: Held): Promise<Leaves> {
     const live = await environment(app);
-    if (live.status !== 200) throw unanswered(app, live.status);
+    if (live.status !== 200) throw unanswered(app, live);
     return flattenEnvironment(live.json);
   }
 
@@ -386,7 +396,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
           if (now() >= until) return [];
         }
       } else if (now() >= until) {
-        throw unanswered(app, live.status);
+        throw unanswered(app, live);
       }
       await sleep(500);
     }
@@ -555,7 +565,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
     if (otherDrivers(state).length > 0) return { keep: 'busy' };
     const live = await environment(app);
     if (live.status === 404) return { retire: 'Clerk no longer serves it' };
-    if (live.status !== 200) throw unanswered(app, live.status);
+    if (live.status !== 200) throw unanswered(app, live);
     if (nearDeadline(app.entry.name, live.at)) return { retire: 'its deadline is near' };
     const keys = await keysOf(app);
     const users = await deps.clerk(() => keys).userCount();
@@ -576,7 +586,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
       if (app === null) return null;
       const state = readState(workspace, app.entry.name);
       const live = await environment(app);
-      if (live.status !== 200 && live.status !== 404) throw new Error(`the Frontend API of ${app.record.application} answered ${live.status}`);
+      if (live.status !== 200 && live.status !== 404) throw new Error(`the Frontend API of ${app.record.application} ${statusLine(live)}`);
       return { application: describe(app, state), found: live.status === 404 ? 'gone' : compareWithStandard(live.json) };
     },
 
@@ -651,7 +661,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
         keys,
         async stillStandard() {
           const shown = await environment(app);
-          if (shown.status !== 200) throw unanswered(app, shown.status);
+          if (shown.status !== 200) throw unanswered(app, shown);
           return compareWithStandard(shown.json).differing.length === 0;
         },
       };

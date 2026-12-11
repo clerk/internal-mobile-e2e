@@ -64,7 +64,6 @@ export function createInstances(deps: InstancesDeps): Instances {
     ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
     sleep,
     ...(deps.now === undefined ? {} : { now: deps.now }),
-    progress: deps.progress,
   });
   let reaching: Promise<string> | undefined;
   let driving: Driving | undefined;
