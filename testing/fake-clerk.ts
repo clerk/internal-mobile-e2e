@@ -102,7 +102,7 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     minimumShownAfterReads: 0,
     dropEnvironmentReads: 0,
     dropEnvironmentBodies: 0,
-    environmentAnswers: null as { readonly status: number; reads: number } | null,
+    environmentAnswers: null as { readonly status: number; reads: number; after?: number } | null,
     refusals: [] as FakeRefusal[],
     alsoMoves: {} as Record<string, Json>,
     dropFromAfter: null as string | null,
@@ -289,7 +289,9 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
       state.dropEnvironmentReads -= 1;
       throw new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
     }
-    if (state.environmentAnswers !== null && state.environmentAnswers.reads > 0) {
+    if (state.environmentAnswers !== null && (state.environmentAnswers.after ?? 0) > 0) {
+      state.environmentAnswers.after = (state.environmentAnswers.after ?? 0) - 1;
+    } else if (state.environmentAnswers !== null && state.environmentAnswers.reads > 0) {
       state.environmentAnswers.reads -= 1;
       return json(state.environmentAnswers.status, { errors: [{ code: 'conflict', message: 'conflict' }] }, { 'cf-ray': ENVIRONMENT_RAY, server: 'cloudflare' });
     }

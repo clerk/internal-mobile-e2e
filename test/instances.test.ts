@@ -1012,6 +1012,27 @@ describe('changing settings in a test', () => {
       assert.deepEqual(w.slept.slice(slept), []);
     });
 
+    it('fails on a 409 after a settings change without reading again until the deadline', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.environmentAnswers = { status: 409, reads: 1, after: 1 };
+      const reads = w.clerk.requests.length;
+      await assert.rejects(driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null), (error: VerifyFailure) => {
+        assert.ok(error instanceof VerifyFailure);
+        assert.equal(error.code, 'NOT_READY');
+        assert.ok(error.message.includes('answered 409'), error.message);
+        assert.ok(error.message.includes(ENVIRONMENT_RAY), error.message);
+        return true;
+      });
+      const made = w.clerk.requests.slice(reads);
+      const environmentReads = made.flatMap((request, index) => (request.url.endsWith('/v1/environment') ? [index] : []));
+      const changed = made.findIndex((request) => request.method === 'PATCH');
+      assert.equal(environmentReads.length, 2, 'one read before the change and one after, and no read again');
+      assert.ok(changed !== -1 && environmentReads[0]! < changed && changed < environmentReads[1]!, 'the 409 answered the read after the change');
+      await driving.restore();
+      assert.equal(pendingOf(w), null);
+    });
+
     it('names the Frontend API when its environment never answers', async () => {
       const w = world();
       const driving = await driven(w);
