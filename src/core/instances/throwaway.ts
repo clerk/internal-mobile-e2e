@@ -395,7 +395,7 @@ export function createThrowaway(deps: ThrowawayDeps): Throwaway {
           if (moved.length > 0) return moved;
           if (now() >= until) return [];
         }
-      } else if (now() >= until) {
+      } else {
         throw unanswered(app, live);
       }
       await sleep(500);
