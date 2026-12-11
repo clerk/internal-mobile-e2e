@@ -993,6 +993,32 @@ describe('changing settings in a test', () => {
       assert.equal(pendingOf(w), null);
     });
 
+    it('reads the environment again when the Frontend API answers 409 once', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.environmentAnswers = { status: 409, reads: 1 };
+      const made = await driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null);
+      assert.deepEqual(made, { changed: [{ leaf: REQUIRED, from: false, to: true }], shown: [SHOWS_REQUIRED] });
+      assert.equal(w.clerk.state.environmentAnswers.reads, 0);
+      await driving.restore();
+      assert.equal(pendingOf(w), null);
+    });
+
+    it('names the status when the Frontend API keeps answering 409', async () => {
+      const w = world();
+      const driving = await driven(w);
+      w.clerk.state.environmentAnswers = { status: 409, reads: 100 };
+      const slept = w.slept.length;
+      await assert.rejects(driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null), (error: VerifyFailure) => {
+        assert.ok(error instanceof VerifyFailure);
+        assert.equal(error.code, 'NOT_READY');
+        assert.match(error.message, /answered 409/);
+        return true;
+      });
+      assert.equal(w.clerk.state.environmentAnswers.reads, 97, 'it stops after three tries');
+      assert.deepEqual(w.slept.slice(slept), [500, 500]);
+    });
+
     it('names the Frontend API when its environment never answers', async () => {
       const w = world();
       const driving = await driven(w);

@@ -101,6 +101,7 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     minimumShownAfterReads: 0,
     dropEnvironmentReads: 0,
     dropEnvironmentBodies: 0,
+    environmentAnswers: null as { readonly status: number; reads: number } | null,
     refusals: [] as FakeRefusal[],
     alsoMoves: {} as Record<string, Json>,
     dropFromAfter: null as string | null,
@@ -286,6 +287,10 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     if (state.dropEnvironmentReads > 0) {
       state.dropEnvironmentReads -= 1;
       throw new TypeError('fetch failed', { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+    }
+    if (state.environmentAnswers !== null && state.environmentAnswers.reads > 0) {
+      state.environmentAnswers.reads -= 1;
+      return error(state.environmentAnswers.status, 'conflict');
     }
     if (state.dropEnvironmentBodies > 0) {
       state.dropEnvironmentBodies -= 1;
