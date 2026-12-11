@@ -21,7 +21,7 @@ import { Secret, redact } from '../specs/support/secret.ts';
 import { down, settings, type Deps } from '../src/core/verbs.ts';
 import { newEntryId, openWorkspace, takeSlotLock } from '../src/core/workspace.ts';
 import { RETRYABLE, VerifyFailure, type DeviceBackend, type HostAdapter, type InstanceView, type Json, type LocalLease, type PublishableKey, type ScratchPath } from '../src/core/types.ts';
-import { OUTSIDE_BASE, PLATFORM_KEY, PLATFORM_SCOPES, SECRET_KEY_SCOPE, WORKSPACE, fakeClerk, type FakeClerkOptions } from '../testing/fake-clerk.ts';
+import { ENVIRONMENT_RAY, OUTSIDE_BASE, PLATFORM_KEY, PLATFORM_SCOPES, SECRET_KEY_SCOPE, WORKSPACE, fakeClerk, type FakeClerkOptions } from '../testing/fake-clerk.ts';
 
 const T0 = Date.parse('2026-10-05T12:00:00Z');
 const HOUR = 3_600_000;
@@ -1000,6 +1000,13 @@ describe('changing settings in a test', () => {
       const made = await driving.useSettings({ config: { [REQUIRED]: true }, environment: { [SHOWS_REQUIRED]: true } }, null);
       assert.deepEqual(made, { changed: [{ leaf: REQUIRED, from: false, to: true }], shown: [SHOWS_REQUIRED] });
       assert.equal(w.clerk.state.environmentAnswers.reads, 0);
+      const rereads = w.lines.filter((line) => line.includes('GET /v1/environment'));
+      assert.equal(rereads.length, 1, 'one line for the one read again');
+      const [reread] = rereads;
+      assert.ok(reread?.includes(w.clerk.live()[0]!.id), reread);
+      assert.ok(reread.includes('answered 409'), reread);
+      assert.ok(reread.includes(ENVIRONMENT_RAY), reread);
+      assert.ok(reread.includes('conflict'), reread);
       await driving.restore();
       assert.equal(pendingOf(w), null);
     });
@@ -1017,6 +1024,7 @@ describe('changing settings in a test', () => {
       });
       assert.equal(w.clerk.state.environmentAnswers.reads, 97, 'it stops after three tries');
       assert.deepEqual(w.slept.slice(slept), [500, 500]);
+      assert.equal(w.lines.filter((line) => line.includes('GET /v1/environment')).length, 2, 'one line per read again');
     });
 
     it('names the Frontend API when its environment never answers', async () => {

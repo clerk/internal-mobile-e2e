@@ -4,6 +4,7 @@ import type { Json } from '../src/core/types.ts';
 export const WORKSPACE = 'org_3KHungJxbvIscuSvy8oos5MHAli';
 export const PLATFORM_KEY = 'ak_unitTestPlatformKey0123456789';
 export const SECRET_KEY_SCOPE = 'application_secret_keys:read';
+export const ENVIRONMENT_RAY = '8f2c1a0b9d3e4f56-IAD';
 export const PLATFORM_SCOPES: readonly string[] = ['applications:read', 'applications:manage', 'applications:delete', SECRET_KEY_SCOPE];
 
 interface FakeApplication {
@@ -290,7 +291,7 @@ export function fakeClerk(options: FakeClerkOptions = {}) {
     }
     if (state.environmentAnswers !== null && state.environmentAnswers.reads > 0) {
       state.environmentAnswers.reads -= 1;
-      return error(state.environmentAnswers.status, 'conflict');
+      return json(state.environmentAnswers.status, { errors: [{ code: 'conflict', message: 'conflict' }] }, { 'cf-ray': ENVIRONMENT_RAY, server: 'cloudflare' });
     }
     if (state.dropEnvironmentBodies > 0) {
       state.dropEnvironmentBodies -= 1;
