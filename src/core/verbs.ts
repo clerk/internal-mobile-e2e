@@ -11,7 +11,7 @@ import { agentDevice as agentDeviceOn } from '../../specs/support/device.ts';
 import { installedPackageVersion, packageDirectoryFromModule, resolvePackageBinary } from './tools.ts';
 import type { Inputs, Target } from '../../specs/support/inputs.ts';
 import { backendFor, computeBuildKey, describeChoice, deviceOf, ensureLease, leaseLine, leaseView, readBuiltApp, releaseLease, selectBackend, type BackendChoice, type LeaseOutcome } from './devices.ts';
-import { assertSomethingRan, collectScreenshots, e2eOutputDir, invokeE2E, parseE2EReport, planE2E, resolveSpecs } from './e2e.ts';
+import { assertSomethingRan, collectScreenshots, e2eOutputDir, invokeE2E, parseE2EReport, planE2E, resolveSpecs, shardSpecs } from './e2e.ts';
 import { startBroker } from './broker.ts';
 import { watchDriver } from './driver.ts';
 import { assertPublishable, assertShowable, loggedUserIds, readRecord, sealEvidence, type Showable } from './evidence.ts';
@@ -279,7 +279,8 @@ export function nextStep(run: RunId, dir: EvidencePath, results: readonly SpecRe
 
 export async function leaseForRun<T>(deps: Deps, platform: Platform, command: Extract<Command, { verb: 'run' }>, drive: (outcome: RuntimeOutcome) => Promise<T>): Promise<T> {
   const key = await computeBuildKey(deps.host, platform, chooseBackend(deps, platform, command).backend.kind, deps.workspace.worktree);
-  const retryWith = `{cli} run ${'all' in command.selection ? '--all' : command.selection.selectors.join(' ')} --wait <seconds>`;
+  const shardArg = command.shard === undefined ? '' : ` --shard ${command.shard.index}/${command.shard.total}`;
+  const retryWith = `{cli} run ${'all' in command.selection ? '--all' : command.selection.selectors.join(' ')}${shardArg} --wait <seconds>`;
   const deviceWait = {
     seconds: command.waitSeconds,
     busyFix: `let the other run in this worktree finish, or rerun with a wait: ${retryWith}`,
@@ -344,10 +345,22 @@ async function afterE2E(driving: Driving, exitCode: number, unrestored: VerifyFa
 export async function runVerb(deps: Deps, command: Extract<Command, { verb: 'run' }>): Promise<RunResult> {
   const { host, workspace } = deps;
   const platform = platformOf(host, command.platform);
-  const specs = resolveSpecs(workspace.packageDir, command.selection);
+  const allSpecs = resolveSpecs(workspace.packageDir, command.selection);
   protectGitHubTokens(deps.env);
   const agent = deps.agent?.() ?? null;
-  const sources = specs.map((spec) => ({ spec, source: readFileSync(join(workspace.packageDir, spec.path), 'utf8') }));
+  const allSources = allSpecs.map((spec) => ({ spec, source: readFileSync(join(workspace.packageDir, spec.path), 'utf8') }));
+  const sources = command.shard === undefined ? allSources : shardSpecs(allSources, command.shard);
+  if (command.shard !== undefined && sources.length === 0) {
+    throw new VerifyFailure(
+      'NO_SPECS',
+      `shard ${command.shard.index}/${command.shard.total} has no specs because the suite has only ${count(allSpecs.length, 'spec file')}`,
+      `use at most ${allSpecs.length} shards`,
+    );
+  }
+  const specs = sources.map((entry) => entry.spec);
+  if (command.shard !== undefined) {
+    deps.progress(`shard   ${command.shard.index}/${command.shard.total}  ${count(specs.length, 'spec file')} of ${allSpecs.length}`);
+  }
   return leaseForRun(deps, platform, command, async (outcome) => {
     try {
       const { lease, backend } = outcome;

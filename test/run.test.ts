@@ -844,3 +844,25 @@ describe('a run on a session that built uncommitted changes', () => {
     assert.deepEqual(ran, []);
   });
 });
+
+describe('sharded runs', () => {
+  it('runs only the assigned shard at full speed and covers every spec across all shards', async () => {
+    const seen: string[] = [];
+    for (const index of [1, 2]) {
+      const w = world({ specs: COMMITTED });
+      const { record } = await runVerb(w.deps(), { ...RUN_ALL, shard: { index, total: 2 } });
+      assert.equal(w.lines.some((line) => line.includes('paced for a reviewer')), false);
+      assert.equal(w.lines.some((line) => line.startsWith(`shard   ${index}/2`)), true);
+      seen.push(...record.results.map((r) => r.spec.path));
+    }
+    assert.deepEqual(seen.sort(), [...COMMITTED].sort());
+  });
+
+  it('fails with NO_SPECS when a shard index receives no specs', async () => {
+    const w = world({ specs: [AUTH_START] });
+    await assert.rejects(runVerb(w.deps(), { ...RUN_ALL, shard: { index: 2, total: 2 } }), {
+      code: 'NO_SPECS',
+      message: /shard 2\/2 has no specs/,
+    });
+  });
+});

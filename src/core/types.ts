@@ -48,12 +48,18 @@ export type RemoteProvider = 'github-actions';
 
 export type SpecSelection = { readonly all: true } | { readonly selectors: readonly string[] };
 
+export interface Shard {
+  readonly index: number;
+  readonly total: number;
+}
+
 export type Command =
   | { readonly verb: 'doctor'; readonly platform?: Platform; readonly backend?: BackendKind; readonly runner?: string; readonly live: boolean }
   | { readonly verb: 'up'; readonly platform?: Platform; readonly backend?: BackendKind; readonly runner?: string; readonly waitSeconds: number }
   | {
       readonly verb: 'run';
       readonly selection: SpecSelection;
+      readonly shard?: Shard;
       readonly platform?: Platform;
       readonly backend?: BackendKind;
       readonly runner?: string;
