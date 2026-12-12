@@ -99,10 +99,12 @@ function specWeight(source: string): number {
  * bin packing weighted by test registrations per file. The union of shards 1..N is always the exact input set.
  */
 export function shardSpecs(sources: readonly SpecSource[], shard: Shard): readonly SpecSource[] {
-  const buckets = Array.from({ length: shard.total }, () => ({ weight: 0, items: [] as SpecSource[] }));
+  const bucketCount = Math.min(shard.total, sources.length);
+  if (shard.index > bucketCount) return [];
+  const buckets = Array.from({ length: bucketCount }, () => ({ weight: 0, items: [] as SpecSource[] }));
   const ordered = [...sources]
     .map((item) => ({ item, weight: specWeight(item.source) }))
-    .sort((a, b) => b.weight - a.weight || a.item.spec.path.localeCompare(b.item.spec.path));
+    .sort((a, b) => b.weight - a.weight || (a.item.spec.path < b.item.spec.path ? -1 : a.item.spec.path > b.item.spec.path ? 1 : 0));
   for (const { item, weight } of ordered) {
     let lightest = buckets[0]!;
     for (let i = 1; i < buckets.length; i += 1) {

@@ -53,6 +53,20 @@ describe('shardSpecs', () => {
     assert.deepEqual(first, second);
     assert.deepEqual(first, [...first].sort());
   });
+
+  it('caps bucket allocation to the spec count so huge shard totals never throw and higher shards are empty', () => {
+    const only = [make('a/only', 1)];
+    assert.deepEqual(shardSpecs(only, { index: 1, total: 4_294_967_296 }).map((item) => item.spec.path), ['specs/features/a/only.e2e.ts']);
+    assert.deepEqual(shardSpecs(only, { index: 2, total: 4_294_967_296 }), []);
+    assert.deepEqual(shardSpecs([], { index: 1, total: 4_294_967_296 }), []);
+  });
+
+  it('breaks equal-weight ties by UTF-16 code unit order rather than host locale', () => {
+    const all = [make('ä', 1), make('z', 1), make('a', 1)];
+    // UTF-16 code units: 'a' (97) < 'z' (122) < 'ä' (228), so shard 1 gets 'a' and 'ä', shard 2 gets 'z'.
+    assert.deepEqual(shardSpecs(all, { index: 1, total: 2 }).map((item) => item.spec.path), ['specs/features/a.e2e.ts', 'specs/features/ä.e2e.ts']);
+    assert.deepEqual(shardSpecs(all, { index: 2, total: 2 }).map((item) => item.spec.path), ['specs/features/z.e2e.ts']);
+  });
 });
 
 describe('planE2E', () => {
