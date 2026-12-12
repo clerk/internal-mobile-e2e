@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { collectScreenshots, e2eOutputDir, parseE2EReport, planE2E, resolveSpecs } from '../src/core/e2e.ts';
+import { collectScreenshots, e2eOutputDir, parseE2EReport, planE2E, resolveSpecs, shardSpecs } from '../src/core/e2e.ts';
 import type { EvidencePath, SpecRef } from '../src/core/types.ts';
 import { SAMPLE_INPUTS } from '../testing/sample-inputs.ts';
 
@@ -28,6 +28,44 @@ describe('resolveSpecs', () => {
 
   it('lists every feature for an unknown selector', () => {
     assert.throws(() => resolveSpecs(packageDir(), { selectors: ['profile'] }), { code: 'NO_SPECS', message: 'no specs match profile', fix: /name a feature \(auth-start, sign-up\)/ });
+  });
+});
+
+describe('shardSpecs', () => {
+  const make = (name: string, tests: number) => ({
+    spec: { kind: 'committed' as const, path: `specs/features/${name}.e2e.ts`, feature: null },
+    source: Array.from({ length: tests }, (_, i) => `test('case ${i + 1}', async () => {});`).join('\n'),
+  });
+
+  it('partitions every spec into exactly one shard and balances test weight across shards', () => {
+    const all = [make('a/heavy', 5), make('b/medium', 3), make('c/two', 2), make('d/one-a', 1), make('e/one-b', 1), make('f/one-c', 1), make('g/one-d', 1)];
+    const shards = [1, 2, 3].map((index) => shardSpecs(all, { index, total: 3 }));
+    const combined = shards.flatMap((items) => items.map((item) => item.spec.path)).sort();
+    assert.deepEqual(combined, all.map((item) => item.spec.path).sort());
+    const weights = shards.map((items) => items.reduce((sum, item) => sum + (item.source.match(/\btest\s*\(/g)?.length ?? 0), 0));
+    assert.equal(Math.max(...weights) - Math.min(...weights) <= 1, true, `unbalanced shard weights: ${weights.join(', ')}`);
+  });
+
+  it('is deterministic and keeps each shard sorted by spec path', () => {
+    const all = [make('z/one', 1), make('a/two', 2), make('m/three', 3), make('b/one', 1)];
+    const first = shardSpecs(all, { index: 1, total: 2 }).map((item) => item.spec.path);
+    const second = shardSpecs([...all].reverse(), { index: 1, total: 2 }).map((item) => item.spec.path);
+    assert.deepEqual(first, second);
+    assert.deepEqual(first, [...first].sort());
+  });
+
+  it('caps bucket allocation to the spec count so huge shard totals never throw and higher shards are empty', () => {
+    const only = [make('a/only', 1)];
+    assert.deepEqual(shardSpecs(only, { index: 1, total: 4_294_967_296 }).map((item) => item.spec.path), ['specs/features/a/only.e2e.ts']);
+    assert.deepEqual(shardSpecs(only, { index: 2, total: 4_294_967_296 }), []);
+    assert.deepEqual(shardSpecs([], { index: 1, total: 4_294_967_296 }), []);
+  });
+
+  it('breaks equal-weight ties by UTF-16 code unit order rather than host locale', () => {
+    const all = [make('ä', 1), make('z', 1), make('a', 1)];
+    // UTF-16 code units: 'a' (97) < 'z' (122) < 'ä' (228), so shard 1 gets 'a' and 'ä', shard 2 gets 'z'.
+    assert.deepEqual(shardSpecs(all, { index: 1, total: 2 }).map((item) => item.spec.path), ['specs/features/a.e2e.ts', 'specs/features/ä.e2e.ts']);
+    assert.deepEqual(shardSpecs(all, { index: 2, total: 2 }).map((item) => item.spec.path), ['specs/features/z.e2e.ts']);
   });
 });
 

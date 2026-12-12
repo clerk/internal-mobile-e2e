@@ -15,6 +15,7 @@ import {
   type FeatureName,
   type RunCommand,
   type Screenshot,
+  type Shard,
   type SpecRef,
   type SpecResult,
   type SpecSelection,
@@ -80,6 +81,39 @@ export function resolveSpecs(packageDir: string, selection: SpecSelection, cwd: 
     for (const ref of refs) found.set(ref.path, ref);
   }
   return [...found.values()];
+}
+
+export interface SpecSource {
+  readonly spec: SpecRef;
+  readonly source: string;
+}
+
+const TEST_REGISTRATION = /\btest(?:\.(?:only|skip|fixme))?\s*\(/g;
+
+function specWeight(source: string): number {
+  return Math.max(1, (source.match(TEST_REGISTRATION) ?? []).length);
+}
+
+/**
+ * Splits a suite into `shard.total` balanced, deterministic partitions using greedy longest-processing-time-first
+ * bin packing weighted by test registrations per file. The union of shards 1..N is always the exact input set.
+ */
+export function shardSpecs(sources: readonly SpecSource[], shard: Shard): readonly SpecSource[] {
+  const bucketCount = Math.min(shard.total, sources.length);
+  if (shard.index > bucketCount) return [];
+  const buckets = Array.from({ length: bucketCount }, () => ({ weight: 0, items: [] as SpecSource[] }));
+  const ordered = [...sources]
+    .map((item) => ({ item, weight: specWeight(item.source) }))
+    .sort((a, b) => b.weight - a.weight || (a.item.spec.path < b.item.spec.path ? -1 : a.item.spec.path > b.item.spec.path ? 1 : 0));
+  for (const { item, weight } of ordered) {
+    let lightest = buckets[0]!;
+    for (let i = 1; i < buckets.length; i += 1) {
+      if (buckets[i]!.weight < lightest.weight) lightest = buckets[i]!;
+    }
+    lightest.weight += weight;
+    lightest.items.push(item);
+  }
+  return buckets[shard.index - 1]!.items.sort((a, b) => a.spec.path.localeCompare(b.spec.path));
 }
 
 export function e2eOutputDir(runDir: EvidencePath): EvidencePath {

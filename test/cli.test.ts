@@ -49,6 +49,9 @@ describe('parseArgv', () => {
     for (const bad of ['-1', 'once']) assert.throws(() => parseArgv(['run', '--all', '--retries', bad]), { code: 'USAGE' }, bad);
     assert.equal((parseArgv(['run', '--all', '--max-failures', '5']).command as Extract<Command, { verb: 'run' }>).maxFailures, 5);
     for (const bad of ['0', '-1', 'none']) assert.throws(() => parseArgv(['run', '--all', '--max-failures', bad]), { code: 'USAGE' }, bad);
+    assert.deepEqual((parseArgv(['run', '--all', '--shard', '2/5']).command as Extract<Command, { verb: 'run' }>).shard, { index: 2, total: 5 });
+    for (const bad of ['0/4', '5/4', '1/0', '1', 'a/b', '1/2/3']) assert.throws(() => parseArgv(['run', '--all', '--shard', bad]), { code: 'USAGE' }, bad);
+    assert.throws(() => parseArgv(['run', 'auth-start', '--shard', '1/2']), { code: 'USAGE', message: /requires --all/ });
     assert.deepEqual(parseArgv(['screen', '--png']).command, { verb: 'screen', png: true });
     assert.deepEqual(parseArgv(['attach', 'r20261002-141210-7c1e', '--pr', '412', '--screenshot', 'a', '--screenshot=b']).command, {
       verb: 'attach',

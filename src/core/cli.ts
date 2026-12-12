@@ -22,6 +22,7 @@ import {
   type MediaChoice,
   type Platform,
   type RunResult,
+  type Shard,
   type Verb,
   type VerbResult,
 } from './types.ts';
@@ -31,7 +32,7 @@ const VERBS: readonly Verb[] = ['doctor', 'up', 'run', 'screen', 'attach', 'down
 const USAGE_FIX = [
   '{cli} doctor [--platform p] [--backend auto|local|remote] [--live [--runner <label>]]',
   '{cli} up [--platform p] [--backend auto|local|remote] [--runner <label>] [--wait <seconds>]',
-  '{cli} run <feature|feature/spec|path.e2e.ts>... | --all [--platform p] [--backend auto|local|remote] [--runner <label>] [--grep re] [--retries <n>] [--max-failures <n>] [--github-report] [--no-video] [--wait <seconds>]',
+  '{cli} run <feature|feature/spec|path.e2e.ts>... | --all [--shard <n>/<total>] [--platform p] [--backend auto|local|remote] [--runner <label>] [--grep re] [--retries <n>] [--max-failures <n>] [--github-report] [--no-video] [--wait <seconds>]',
   '{cli} screen [--platform p] [--png]',
   '{cli} attach <run-id> --pr <n> --screenshot <label>... | --video [--before <run-id> [--new-screen <label>...]]',
   '{cli} down [--platform p] [--stale] [--dry-run]',
@@ -53,7 +54,7 @@ type FlagSpec = Readonly<Record<string, 'value' | 'bool' | 'list'>>;
 const FLAGS: Readonly<Record<Verb, FlagSpec>> = {
   doctor: { platform: 'value', backend: 'value', runner: 'value', live: 'bool' },
   up: { platform: 'value', backend: 'value', runner: 'value', wait: 'value' },
-  run: { platform: 'value', backend: 'value', runner: 'value', all: 'bool', grep: 'value', retries: 'value', 'max-failures': 'value', 'github-report': 'bool', 'no-video': 'bool', wait: 'value' },
+  run: { platform: 'value', backend: 'value', runner: 'value', all: 'bool', shard: 'value', grep: 'value', retries: 'value', 'max-failures': 'value', 'github-report': 'bool', 'no-video': 'bool', wait: 'value' },
   screen: { platform: 'value', png: 'bool' },
   attach: { pr: 'value', screenshot: 'list', 'new-screen': 'list', video: 'bool', before: 'value' },
   down: { platform: 'value', stale: 'bool', 'dry-run': 'bool' },
@@ -86,6 +87,16 @@ function positiveInt(flag: string, value: string | undefined, fallback: number |
   }
   if (!/^\d+$/.test(value)) throw usage(`--${flag} must be a whole number, not ${value}`);
   return Number(value);
+}
+
+function shardFlag(value: string | undefined): Shard | undefined {
+  if (value === undefined) return undefined;
+  const match = /^(\d+)\/(\d+)$/.exec(value);
+  if (match === null) throw usage(`--shard must be <index>/<total> such as 1/4, not ${value}`);
+  const index = Number(match[1]);
+  const total = Number(match[2]);
+  if (total < 1 || index < 1 || index > total) throw usage(`--shard must have 1 <= index <= total, not ${value}`);
+  return { index, total };
 }
 
 export function parseArgv(argv: readonly string[]): Invocation {
@@ -150,6 +161,8 @@ export function parseArgv(argv: readonly string[]): Invocation {
       const all = bools.has('all');
       if (all && positionals.length > 0) throw usage('pass selectors or --all, not both');
       if (!all && positionals.length === 0) throw usage('{cli} run needs a feature, feature/spec, path.e2e.ts, or --all');
+      const shard = shardFlag(values.get('shard'));
+      if (shard !== undefined && !all) throw usage('--shard splits the whole suite across runners, so it requires --all');
       const grep = values.get('grep');
       const retries = positiveInt('retries', values.get('retries'), 0);
       const maxFailures = values.has('max-failures') ? positiveInt('max-failures', values.get('max-failures'), undefined) : undefined;
@@ -158,6 +171,7 @@ export function parseArgv(argv: readonly string[]): Invocation {
         verb,
         ...base,
         selection: all ? { all: true } : { selectors: positionals },
+        ...(shard === undefined ? {} : { shard }),
         ...(grep === undefined ? {} : { grep }),
         video: !bools.has('no-video'),
         retries,
